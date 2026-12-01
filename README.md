@@ -56,6 +56,7 @@ la misma cuenta de GitHub). Toma unos 20 minutos.
    12. `20261114000012_ingresos_por_mes.sql`
    13. `20261115000013_efectivo_y_reembolsos.sql`
    14. `20261117000014_personal_sin_categoria.sql`
+   15. `20261201000015_cosas_varias.sql`
 3. **Authentication → Sign In / Providers → Email**: déjalo activado.
 4. **Project Settings → API Keys**: copia la **Project URL**, la llave pública (*publishable* o
    *anon*) y la secreta (*secret* o *service_role*). Las usarás en el paso 3.
@@ -146,6 +147,7 @@ El presupuesto se define a nivel de **categoría**; las subcategorías son solo 
 | Salidas | Cine · Restaurante v2 · Rumba | $ 1.500.000 |
 | Cuidado personal | Aseo personal · Skincare · Otros | $ 250.000 |
 | Suscripciones | Streaming · Almacenamiento · Otros | $ 40.000 |
+| Cosas varias | — | $ 500.000 |
 | Fondo de imprevistos → 🐷 Fondo de imprevistos | — | $ 200.000 |
 | Viaje → 🐷 Viaje | — | $ 1.000.000 |
 | Ahorro → 🐷 Ahorro | Inversiones | 100 % de lo que sobra |

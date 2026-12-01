@@ -18,6 +18,7 @@ const GROUPS: Record<string, Visual> = {
   Salidas: { color: "var(--g-salidas)", icon: "🎉" },
   "Bebidas alcohólicas": { color: "var(--g-salidas)", icon: "🍷" },
   Suscripciones: { color: "var(--g-extra2)", icon: "📺" },
+  "Cosas varias": { color: "var(--g-extra3)", icon: "🧺" },
   Ahorro: { color: "var(--g-ahorros)", icon: "🐷" },
   "Fondo de imprevistos": { color: "var(--g-ahorros)", icon: "⭐" },
   Viaje: { color: "var(--g-ahorros)", icon: "✈️" },
