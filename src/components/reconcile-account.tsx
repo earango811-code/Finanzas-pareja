@@ -84,7 +84,7 @@ export function ReconcileAccount({ month, account, info, closed }: Props) {
             <>
               <p className="muted text-xs">
                 Descarga los movimientos de esta cuenta en la Sucursal Virtual de Bancolombia (CSV) y súbelos aquí, o copia y pega
-                las filas del extracto (fecha, descripción y valor). Los pagos en efectivo no van aquí: no pasan por el banco.
+                las filas del extracto (fecha, descripción y valor). Del Excel de la tarjeta: selecciona en la hoja PESOS desde el encabezado “Número de autorización” hasta la última fila, copia y pega aquí. Los pagos en efectivo no van aquí: no pasan por el banco.
               </p>
               <input
                 type="file"

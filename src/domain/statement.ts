@@ -137,7 +137,9 @@ export function parseStatement(text: string, opts: { invertSigns?: boolean } = {
     for (const r of rows.slice(headerIdx + 1)) {
       const date = parseStatementDate(r[iDate] ?? "");
       let signed: number | null = null;
-      if (iDebit >= 0 || iCredit >= 0) {
+      // Columnas separadas de débito/crédito solo si están las dos o no hay una de "Valor"
+      // (en la tarjeta, "Valor cuota/abono" no es la columna de créditos)
+      if ((iDebit >= 0 && iCredit >= 0) || (iValue < 0 && (iDebit >= 0 || iCredit >= 0))) {
         const d = iDebit >= 0 ? parseStatementAmount(r[iDebit] ?? "") : null;
         const c = iCredit >= 0 ? parseStatementAmount(r[iCredit] ?? "") : null;
         if (d) signed = -Math.abs(d);

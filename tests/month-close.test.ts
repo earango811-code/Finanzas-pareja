@@ -151,3 +151,22 @@ describe("disponible para mí", () => {
     expect(over[0].sharedPlanned).toBe(3_600_000);
   });
 });
+
+describe("extracto de tarjeta de crédito Bancolombia (Excel copiado y pegado)", () => {
+  it("lee la hoja PESOS pegada desde Excel (tabulado), con compras en positivo", () => {
+    const pegado = [
+      "Número de autorización\tFecha\tMovimientos\tValor Movimiento\tNúmero de cuotas\tValor cuota/abono\tInterés mensual (%)\tInterés anual (%)\tSaldo pendiente",
+      "111111\t30/10/2026\tABONO SUCURSAL VIRTUAL\t-4.231.857,00\t\t-4.231.857,00\t\t\t0,00",
+      "222222\t25/10/2026\tSUPERMERCADO FICTICIO\t328.200,00\t1/1\t0,00\t\t\t0,00",
+      "Movimientos durante el periodo",
+      "Número de autorización\tFecha\tMovimientos\tValor Movimiento\tNúmero de cuotas\tValor cuota/abono\tInterés mensual (%)\tInterés anual (%)\tSaldo pendiente",
+      "333333\t07/10/2026\tRESTAURANTE FICTICIO\t217.500,00\t1/1\t0,00\t\t\t0,00",
+    ].join("\n");
+    const r = parseStatement(pegado, { invertSigns: true });
+    expect(r.lines).toEqual([
+      { date: "2026-10-30", description: "ABONO SUCURSAL VIRTUAL", amount: 4231857, direction: "credito" },
+      { date: "2026-10-25", description: "SUPERMERCADO FICTICIO", amount: 328200, direction: "debito" },
+      { date: "2026-10-07", description: "RESTAURANTE FICTICIO", amount: 217500, direction: "debito" },
+    ]);
+  });
+});
