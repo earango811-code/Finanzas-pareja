@@ -190,6 +190,45 @@ export async function transferToPockets(input: z.input<typeof toPocketsSchema>):
 // Paso 4: cerrar (guarda el ingreso final de cada uno) y reabrir
 // ---------------------------------------------------------------------------
 
+/** Marca de los aportes automáticos al ahorro personal de un mes (para no duplicarlos al reabrir/cerrar). */
+const personalSavingsNote = (month: string) => `Ahorro personal · cierre de ${month}`;
+
+/**
+ * Lo que sobra después de los bolsillos compartidos va al ahorro personal de cada uno: su parte
+ * (con el % del reparto) menos sus gastos personales. Se guarda en su bolsillo "Ahorro <nombre>".
+ */
+async function savePersonalSavings(ctx: Awaited<ReturnType<typeof getHousehold>>, month: string, amounts: { memberId: string; amount: number }[]) {
+  const { supabase, me, members } = ctx;
+  const note = personalSavingsNote(month);
+  await supabase.from("pocket_movements").delete().eq("household_id", me.household_id).eq("month", month).eq("note", note);
+  const { data: pockets } = await supabase
+    .from("pockets")
+    .select("id, name, owner_member_id")
+    .eq("household_id", me.household_id)
+    .returns<{ id: string; name: string; owner_member_id: string | null }[]>();
+  const rows = [];
+  for (const a of amounts) {
+    if (a.amount <= 0) continue;
+    const member = members.find((x) => x.id === a.memberId)!;
+    const name = `Ahorro ${member.display_name}`;
+    let pocket = (pockets ?? []).find((p) => p.owner_member_id === member.id && p.name === name);
+    if (!pocket) {
+      const { data, error } = await supabase
+        .from("pockets")
+        .insert({ household_id: me.household_id, name, owner_member_id: member.id, sort_order: 50 })
+        .select("id, name, owner_member_id")
+        .single<{ id: string; name: string; owner_member_id: string | null }>();
+      if (error || !data) throw new Error(error?.message ?? "No se pudo crear el bolsillo de ahorro personal");
+      pocket = data;
+    }
+    rows.push({ household_id: me.household_id, pocket_id: pocket.id, kind: "sobrante", amount: a.amount, occurred_on: closingDate(month), month, note });
+  }
+  if (rows.length) {
+    const { error } = await supabase.from("pocket_movements").insert(rows);
+    if (error) throw new Error(error.message);
+  }
+}
+
 export async function closeMonth(month: string): Promise<ActionResult> {
   try {
     const m = monthSchema.parse(month);
@@ -208,8 +247,9 @@ export async function closeMonth(month: string): Promise<ActionResult> {
         { onConflict: "household_id,month" },
       );
     if (error) throw new Error(error.message);
+    await savePersonalSavings(ctx, m, data.summary.members.map((x) => ({ memberId: x.memberId, amount: x.free })));
     refresh();
-    return { ok: true, message: `${monthLabel(m)} cerrado` };
+    return { ok: true, message: `${monthLabel(m)} cerrado: lo que sobró pasó al ahorro personal de cada uno` };
   } catch (e) {
     return fail(e);
   }
@@ -221,6 +261,8 @@ export async function reopenMonth(month: string): Promise<ActionResult> {
     const { supabase, me } = await getHousehold();
     const { error } = await supabase.from("month_closes").update({ closed_at: null, closed_by: null }).eq("household_id", me.household_id).eq("month", m);
     if (error) throw new Error(error.message);
+    // Se deshace el aporte automático al ahorro personal; al volver a cerrar se recalcula
+    await supabase.from("pocket_movements").delete().eq("household_id", me.household_id).eq("month", m).eq("note", personalSavingsNote(m));
     refresh();
     return { ok: true, message: "Mes reabierto" };
   } catch (e) {

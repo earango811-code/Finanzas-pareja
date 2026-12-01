@@ -152,10 +152,10 @@ export default async function CierrePage({ searchParams }: { searchParams: Promi
           )}
         </Step>
 
-        <Step n={4} title="Ingreso final de cada uno" done={closed}>
+        <Step n={4} title="Lo que sobra va al ahorro personal de cada uno" done={closed}>
           <p className="muted -mt-1 text-xs">
-            Lo que le queda a cada uno después de su parte del gasto compartido y de lo que se pasó a los bolsillos. Todo se reparte
-            con el % del ingreso disponible, así que el ahorro también queda en esa proporción.
+            Después de los bolsillos compartidos, lo que sobra se reparte con el % del ingreso disponible. A cada uno se le restan
+            sus gastos personales y el resto va a su bolsillo “Ahorro &lt;nombre&gt;” al cerrar el mes.
           </p>
           <div className="card overflow-x-auto p-4">
             <table className="tabular w-full text-sm">
@@ -183,24 +183,34 @@ export default async function CierrePage({ searchParams }: { searchParams: Promi
                   {s.members.map((m) => <td key={m.memberId} className="text-right">{formatCOP(m.toPockets)}</td>)}
                 </tr>
                 <tr className="border-t border-[var(--line)] font-bold">
-                  <td className="py-2">= Ingreso final</td>
+                  <td className="py-2">= Su parte de lo que sobra</td>
                   {s.members.map((m) => (
                     <td key={m.memberId} className={`text-right ${m.finalIncome < 0 ? "text-red-600" : "text-[var(--color-brand)]"}`}>
                       {formatCOP(m.finalIncome)}
                     </td>
                   ))}
                 </tr>
-                <tr className="muted">
-                  <td className="py-2 text-xs">Gastos personales</td>
-                  {s.members.map((m) => <td key={m.memberId} className="text-right text-xs">{formatCOP(m.personalSpent)}</td>)}
+                <tr>
+                  <td className="py-2">− Sus gastos personales</td>
+                  {s.members.map((m) => <td key={m.memberId} className="text-right">{formatCOP(m.personalSpent)}</td>)}
                 </tr>
-                <tr className="muted">
-                  <td className="py-2 text-xs">Libre después de lo personal</td>
-                  {s.members.map((m) => <td key={m.memberId} className="text-right text-xs">{formatCOP(m.free)}</td>)}
+                <tr className="border-t border-[var(--line)] font-bold">
+                  <td className="py-2">🐷 A su ahorro personal</td>
+                  {s.members.map((m) => (
+                    <td key={m.memberId} className={`text-right ${m.free < 0 ? "text-red-600" : "text-emerald-700"}`}>
+                      {formatCOP(Math.max(0, m.free))}
+                    </td>
+                  ))}
                 </tr>
               </tbody>
             </table>
             <p className="muted mt-3 text-xs">
+              {s.members.some((m) => m.free < 0) && (
+                <span className="mb-1 block text-red-600">
+                  {s.members.filter((m) => m.free < 0).map((m) => `${name(m.memberId)} gastó ${formatCOP(-m.free)} más de lo que le tocaba`).join(" · ")}
+                  : no le va nada al ahorro este mes.
+                </span>
+              )}
               Entre los dos: ingreso {formatCOP(s.income)} − gasto compartido {formatCOP(s.sharedSpent)} − bolsillos{" "}
               {formatCOP(s.toPockets)} = <b>{formatCOP(s.savedTotal)}</b>
             </p>
