@@ -135,34 +135,52 @@ export async function saveReconciliation(input: z.input<typeof reconciledSchema>
 }
 
 // ---------------------------------------------------------------------------
-// Paso 3: saldos de los grupos de ahorro a sus bolsillos
+// Paso 3: pasar a los bolsillos compartidos lo que ustedes digiten
 // ---------------------------------------------------------------------------
 
-export async function transferSavingsToPockets(month: string): Promise<ActionResult> {
+const toPocketsSchema = z.object({
+  month: monthSchema,
+  items: z
+    .array(z.object({ pocketId: uuid, amount: z.number().int().positive().max(100_000_000_000) }))
+    .min(1, "Escribe cuánto va a algún bolsillo")
+    .max(20),
+});
+
+export async function transferToPockets(input: z.input<typeof toPocketsSchema>): Promise<ActionResult> {
   try {
-    const m = monthSchema.parse(month);
-    const ctx = await getHousehold();
-    await assertOpen(ctx.supabase, ctx.me.household_id, m);
-    const data = await loadCloseData(ctx, m);
-    const todo = data.groupCloses.filter((g) => g.remaining > 0);
-    if (todo.length === 0) return { ok: true, message: "No hay saldos por pasar" };
-    const date = closingDate(m);
-    const { error } = await ctx.supabase.from("pocket_movements").insert(
-      todo.map((g) => ({
-        household_id: ctx.me.household_id,
-        pocket_id: g.pocketId,
+    const p = toPocketsSchema.parse(input);
+    const { supabase, me, categories } = await getHousehold();
+    await assertOpen(supabase, me.household_id, p.month);
+    const { data: pockets } = await supabase
+      .from("pockets")
+      .select("id, name, owner_member_id")
+      .eq("household_id", me.household_id)
+      .in("id", p.items.map((x) => x.pocketId))
+      .returns<{ id: string; name: string; owner_member_id: string | null }[]>();
+    const byId = new Map((pockets ?? []).map((x) => [x.id, x]));
+    for (const it of p.items) {
+      const pk = byId.get(it.pocketId);
+      if (!pk) throw new Error("Bolsillo no encontrado");
+      if (pk.owner_member_id !== null) throw new Error(`"${pk.name}" es personal: aquí solo van los bolsillos compartidos`);
+    }
+    const date = closingDate(p.month);
+    const { error } = await supabase.from("pocket_movements").insert(
+      p.items.map((it) => ({
+        household_id: me.household_id,
+        pocket_id: it.pocketId,
         kind: "sobrante",
-        amount: g.remaining,
+        amount: it.amount,
         occurred_on: date,
-        month: m,
-        category_id: g.categoryId,
-        note: `Saldo de ${g.groupName}`,
+        month: p.month,
+        // Si el bolsillo es el de un grupo de ahorro (Ahorro, Viaje…), queda ligado a ese grupo
+        category_id: categories.find((c) => !c.parent_id && c.pocket_id === it.pocketId)?.id ?? null,
+        note: `Cierre de ${monthLabel(p.month)}`,
       })),
     );
     if (error) throw new Error(error.message);
     refresh();
-    const total = todo.reduce((a, g) => a + g.remaining, 0);
-    return { ok: true, message: `${formatCOP(total)} pasados a ${todo.map((g) => g.pocketName).join(", ")}` };
+    const total = p.items.reduce((a, x) => a + x.amount, 0);
+    return { ok: true, message: `${formatCOP(total)} pasados a ${p.items.map((x) => byId.get(x.pocketId)!.name).join(", ")}` };
   } catch (e) {
     return fail(e);
   }

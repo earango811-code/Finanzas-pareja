@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { CloseAction } from "@/components/close-actions";
+import { CloseAction, PocketTransferForm } from "@/components/close-actions";
+import { SettleButton } from "@/components/settle-button";
 import { PageHeader } from "@/components/page-header";
 import { ReconcileAccount } from "@/components/reconcile-account";
-import { currentMonth, isValidMonth, monthLabel, shiftMonth, shortDate } from "@/domain/dates";
+import { currentMonth, isValidMonth, monthLabel, monthRange, shiftMonth, shortDate, todayBogota } from "@/domain/dates";
 import { formatCOP, formatPct } from "@/domain/money";
 import { getHousehold, memberName } from "@/lib/household";
 import { loadCloseData } from "@/lib/month-close-data";
@@ -41,9 +42,13 @@ export default async function CierrePage({ searchParams }: { searchParams: Promi
   const closed = !!data.close?.closed_at;
   const recon = data.close?.reconciliations ?? {};
   const reconciledCount = data.accounts.filter((a) => recon[a.id]).length;
-  const pocketsDone = data.groupCloses.every((g) => g.remaining === 0);
   const name = (id: string) => memberName(ctx, id);
   const s = data.summary;
+  // La liquidación queda con fecha dentro del mes que se cierra (último día, o hoy si es este mes)
+  const today = todayBogota();
+  const { start: monthStart, end: monthEnd } = monthRange(month);
+  const settleDate =
+    today >= monthStart && today < monthEnd ? today : new Date(Date.parse(`${monthEnd}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
 
   return (
     <>
@@ -58,11 +63,15 @@ export default async function CierrePage({ searchParams }: { searchParams: Promi
           </div>
         ) : (
           <p className="muted text-xs">
-            Cuatro pasos para cuadrar el mes con el banco, guardar los ahorros en sus bolsillos y saber con cuánto queda cada uno.
+            En orden: cuadrar con el banco, quedar a paz y salvo entre los dos, pasar plata a los bolsillos compartidos y cerrar.
           </p>
         )}
 
-        <Step n={1} title="Conciliación con el extracto del banco" done={data.accounts.length > 0 && reconciledCount === data.accounts.length}>
+        <Step
+          n={1}
+          title="Conciliación con el extracto del banco"
+          done={data.accounts.length > 0 && reconciledCount === data.accounts.length && data.pendingCount === 0}
+        >
           <p className="muted -mt-1 text-xs">
             Cruza el extracto de cada cuenta con lo registrado en la app: lo que falte en la app se agrega a Pendientes y lo que no
             aparezca en el banco se puede quitar. {reconciledCount} de {data.accounts.length} cuentas conciliadas.
@@ -83,46 +92,64 @@ export default async function CierrePage({ searchParams }: { searchParams: Promi
               Registren primero sus cuentas y tarjetas →
             </Link>
           )}
-        </Step>
-
-        <Step n={2} title="Clasificar lo agregado y lo pendiente" done={data.pendingCount === 0}>
           {data.pendingCount > 0 ? (
             <Link href="/pendientes" className="card flex items-center gap-3 border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
               <span className="flex-1">
-                Quedan <b>{data.pendingCount}</b> movimientos de este mes por clasificar (grupo y compartido/personal). Sin eso no
-                cuentan en el presupuesto ni en el cierre.
+                Quedan <b>{data.pendingCount}</b> movimientos de este mes por clasificar (lo agregado del extracto y lo que estaba en
+                Pendientes). Sin eso no cuentan en el reparto ni en el cierre.
               </span>
               <span>›</span>
             </Link>
           ) : (
-            <p className="muted text-sm">✓ No quedan pendientes de este mes.</p>
+            <p className="muted text-xs">✓ No quedan pendientes de este mes.</p>
           )}
         </Step>
 
-        <Step n={3} title="Pasar los saldos a los bolsillos" done={data.groupCloses.length > 0 && pocketsDone}>
-          <ul className="card overflow-hidden">
-            {data.groupCloses.map((g) => (
-              <li key={g.categoryId} className="list-row">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">
-                    {g.groupName} → 🐷 {g.pocketName}
-                  </span>
-                  <span className="muted block text-xs">
-                    Presupuesto {formatCOP(g.budgeted)}
-                    {g.spent > 0 && ` · usado ${formatCOP(g.spent)}`}
-                    {g.alreadyMoved > 0 && ` · ya pasado ${formatCOP(g.alreadyMoved)}`}
-                  </span>
-                </span>
-                <span className={`tabular font-semibold ${g.remaining === 0 ? "text-emerald-700" : ""}`}>
-                  {g.remaining === 0 ? "✓" : formatCOP(g.remaining)}
-                </span>
-              </li>
-            ))}
-            {data.groupCloses.length === 0 && (
-              <li className="muted list-row text-sm">Ningún grupo tiene bolsillo. Se asigna en Grupos y categorías.</li>
-            )}
-          </ul>
-          {!closed && !pocketsDone && <CloseAction kind="transfer" month={month} />}
+        <Step n={2} title="Quedar a paz y salvo" done={!data.settlement.transfer}>
+          {data.settlement.transfer ? (
+            <div className="card flex flex-col gap-3 p-4 text-sm">
+              <p>
+                <b>{name(data.settlement.transfer.from)}</b> le debe <b>{formatCOP(data.settlement.transfer.amount)}</b> a{" "}
+                <b>{name(data.settlement.transfer.to)}</b> por los gastos compartidos del mes.
+              </p>
+              <p className="muted text-xs">
+                Cuando le transfiera, márquenlo aquí: queda registrado como liquidación de este mes y el siguiente empieza en cero.
+              </p>
+              {!closed && (
+                <SettleButton
+                  from={data.settlement.transfer.from}
+                  to={data.settlement.transfer.to}
+                  amount={data.settlement.transfer.amount}
+                  date={settleDate}
+                />
+              )}
+            </div>
+          ) : (
+            <p className="muted text-sm">✓ A paz y salvo: nadie le debe a nadie este mes.</p>
+          )}
+        </Step>
+
+        <Step n={3} title="Pasar plata a los bolsillos compartidos" done={data.sharedPockets.some((p) => p.moved > 0)}>
+          <p className="muted -mt-1 text-xs">
+            Escriban cuánto va a cada bolsillo. Como referencia, lo que quedó del mes es el ingreso de los dos menos el gasto
+            compartido y lo que ya pasaron.
+          </p>
+          {data.sharedPockets.length === 0 ? (
+            <Link href="/bolsillos" className="card block p-4 text-sm">
+              Creen primero un bolsillo compartido →
+            </Link>
+          ) : closed ? (
+            <ul className="card overflow-hidden">
+              {data.sharedPockets.map((p) => (
+                <li key={p.id} className="list-row">
+                  <span className="flex-1">🐷 {p.name}</span>
+                  <span className="tabular font-semibold">{formatCOP(p.moved)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <PocketTransferForm key={s.savedTotal} month={month} pockets={data.sharedPockets} available={s.savedTotal} />
+          )}
         </Step>
 
         <Step n={4} title="Ingreso final de cada uno" done={closed}>
@@ -178,17 +205,6 @@ export default async function CierrePage({ searchParams }: { searchParams: Promi
               {formatCOP(s.toPockets)} = <b>{formatCOP(s.savedTotal)}</b>
             </p>
           </div>
-
-          {data.settlement.transfer && (
-            <Link href={`/balance?mes=${month}`} className="card flex items-center gap-3 p-4 text-sm">
-              <span className="text-xl" aria-hidden>⚖️</span>
-              <span className="flex-1">
-                Para quedar a paz y salvo, <b>{name(data.settlement.transfer.from)}</b> le pasa{" "}
-                <b>{formatCOP(data.settlement.transfer.amount)}</b> a <b>{name(data.settlement.transfer.to)}</b>.
-              </span>
-              <span className="muted">›</span>
-            </Link>
-          )}
 
           {!closed && (
             <>

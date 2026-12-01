@@ -89,8 +89,20 @@ export async function loadCloseData(ctx: HouseholdContext, month: string) {
         .map((t) => ({ id: t.id, date: t.occurred_on, amount: t.amount, kind: t.kind, description: t.merchant ?? "Movimiento" })),
     }));
 
+  // Bolsillos compartidos (paso 3): lo ya pasado este mes y, si son de un grupo de ahorro, lo que le quedó
+  const sharedPockets = pockets
+    .filter((p) => p.is_active && p.owner_member_id === null)
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      moved: movements.filter((m) => m.pocket_id === p.id).reduce((a, m) => a + m.amount, 0),
+      suggested: groupCloses.find((g) => g.pocketId === p.id)?.remaining ?? 0,
+    }));
+
   return {
     pendingCount: monthData.pendingCount,
+    sharedPockets,
     groupCloses,
     summary,
     settlement,
