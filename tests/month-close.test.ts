@@ -170,3 +170,13 @@ describe("extracto de tarjeta de crédito Bancolombia (Excel copiado y pegado)",
     ]);
   });
 });
+
+describe("pagos a tarjeta en la conciliación", () => {
+  it("se reconocen y no cuentan", async () => {
+    const { isCardPayment } = await import("@/domain/statement");
+    for (const d of ["PAGO SUC VIRT TC AMEX DOLAR", "PAGO AUTOM TC MASTER PESOS", "PAGO SUC VIRT TC VISA", "MORA TARJETA AMEX DOLAR", "PAGO TARJETA CREDITO"])
+      expect(isCardPayment(d)).toBe(true);
+    for (const d of ["COMPRA EN TIENDA D1", "TRANSFERENCIAS A NEQUI", "PAGO QR MUNDO COCO DI", "PAGO PSE UNE EPM Telecomun", "DEVOLUCION ABONO TC"])
+      expect(isCardPayment(d)).toBe(d === "DEVOLUCION ABONO TC");
+  });
+});

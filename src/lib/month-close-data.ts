@@ -85,7 +85,8 @@ export async function loadCloseData(ctx: HouseholdContext, month: string) {
     .map((a) => ({
       ...a,
       txs: accountTxs
-        .filter((t) => t.account_id === a.id)
+        // Los pagos de tarjeta no se concilian: los gastos ya están en las compras de la tarjeta
+        .filter((t) => t.account_id === a.id && t.kind !== "pago_tarjeta")
         .map((t) => ({ id: t.id, date: t.occurred_on, amount: t.amount, kind: t.kind, description: t.merchant ?? "Movimiento" })),
     }));
 

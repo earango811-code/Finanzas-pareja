@@ -171,3 +171,13 @@ export function parseStatement(text: string, opts: { invertSigns?: boolean } = {
   }
   return { lines, skipped };
 }
+
+/**
+ * Pagos a tarjetas de crédito que salen de la cuenta (y su "mora"/abono automático): no se
+ * tienen en cuenta en la conciliación, porque los gastos ya están en las compras de la tarjeta.
+ */
+export function isCardPayment(description: string): boolean {
+  return /\bPAGO\b.*\bTC\b|\bTC\s+(VISA|MASTER|AMEX)|PAGO\s+(DE\s+)?TARJETA|MORA\s+TARJETA|ABONO\s+(A\s+)?(LA\s+)?TARJETA|ABONO\s+TC\b/i.test(
+    description,
+  );
+}

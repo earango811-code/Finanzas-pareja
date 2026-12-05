@@ -6,7 +6,7 @@ import { addStatementTransactions, saveReconciliation } from "@/app/(app)/cierre
 import { monthRange, shortDate } from "@/domain/dates";
 import { formatCOP } from "@/domain/money";
 import { reconcile, type AppTx } from "@/domain/reconcile";
-import { parseStatement, type StatementLine } from "@/domain/statement";
+import { isCardPayment, parseStatement, type StatementLine } from "@/domain/statement";
 import type { ReconciliationInfo } from "@/lib/month-close-data";
 import { xlsxToText } from "@/lib/xlsx";
 
@@ -31,8 +31,11 @@ export function ReconcileAccount({ month, account, info, closed }: Props) {
 
   const { start: from, end: to } = monthRange(month);
   const parsed = useMemo(() => parseStatement(text, { invertSigns: invert }), [text, invert]);
-  const inMonth = parsed.lines.filter((l) => l.date >= from && l.date < to);
-  const outside = parsed.lines.length - inMonth.length;
+  const monthLines = parsed.lines.filter((l) => l.date >= from && l.date < to);
+  // Los pagos a tarjetas de crédito no se tienen en cuenta: van aparte y no se cruzan
+  const cardPayments = monthLines.filter((l) => l.direction === "debito" && isCardPayment(l.description));
+  const inMonth = monthLines.filter((l) => !(l.direction === "debito" && isCardPayment(l.description)));
+  const outside = parsed.lines.length - monthLines.length;
   const result = useMemo(() => reconcile(inMonth, account.txs.filter((t) => !removed.has(t.id))), [inMonth, account.txs, removed]);
   // Solo las salidas de plata se agregan. Las entradas (lo que te devuelven, ingresos,
   // traslados) se muestran aparte: los ingresos no se registran en la app.
@@ -185,6 +188,24 @@ export function ReconcileAccount({ month, account, info, closed }: Props) {
                   </>
                 )}
               </section>
+
+              {cardPayments.length > 0 && (
+                <details className="text-xs">
+                  <summary className="cursor-pointer font-semibold">
+                    Pagos a tarjetas de crédito ({cardPayments.length}) · no se tienen en cuenta
+                  </summary>
+                  <p className="muted mt-1">Los gastos ya están en las compras de cada tarjeta; el pago solo mueve la plata.</p>
+                  <ul className="card mt-2 divide-y divide-[var(--line)]">
+                    {cardPayments.map((l, i) => (
+                      <li key={lineKey(l, i)} className="flex items-center gap-2 px-3 py-2">
+                        <span className="min-w-0 flex-1 truncate">{l.description}</span>
+                        <span className="muted">{shortDate(l.date)}</span>
+                        <span className="tabular font-semibold">−{formatCOP(l.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
 
               {incoming.length > 0 && (
                 <details className="text-xs">
