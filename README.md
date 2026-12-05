@@ -57,6 +57,8 @@ la misma cuenta de GitHub). Toma unos 20 minutos.
    13. `20261115000013_efectivo_y_reembolsos.sql`
    14. `20261117000014_personal_sin_categoria.sql`
    15. `20261201000015_cosas_varias.sql`
+   16. `20261205000016_aportes_por_persona.sql`
+   17. `20261205000017_sin_ahorro_ni_imprevistos.sql`
 3. **Authentication → Sign In / Providers → Email**: déjalo activado.
 4. **Project Settings → API Keys**: copia la **Project URL**, la llave pública (*publishable* o
    *anon*) y la secreta (*secret* o *service_role*). Las usarás en el paso 3.

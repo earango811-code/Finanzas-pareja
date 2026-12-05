@@ -9,6 +9,7 @@ import type { PocketMovementRow, PocketRow, TransactionRow } from "@/lib/db-type
 import { membersForMonth } from "@/lib/incomes";
 import { getHousehold } from "@/lib/household";
 import { loadMonth } from "@/lib/month-data";
+import { sharedPocketBalances } from "@/lib/pocket-balances";
 
 export const metadata = { title: "Bolsillos" };
 
@@ -36,11 +37,14 @@ export default async function BolsillosPage({ searchParams }: { searchParams: Pr
   const movements = movementsRes.data ?? [];
   const pocketTxs = (txRes.data ?? []).map((t) => ({ ...t, amount: ownAmount(t) }));
 
+  // Bolsillos compartidos: cuánto tiene cada uno
+  const byMember = sharedPocketBalances(pocketsRes.data ?? [], members.map((m) => m.id), movements, txRes.data ?? []);
   const pockets: PocketView[] = (pocketsRes.data ?? []).map((p) => {
     const mv = movements.filter((m) => m.pocket_id === p.id);
     const tx = pocketTxs.filter((t) => t.pocket_id === p.id);
     return {
       ...p,
+      byMember: byMember.get(p.id) ?? null,
       summary: pocketSummary(p, mv, tx),
       history: [
         ...mv.map((m) => ({

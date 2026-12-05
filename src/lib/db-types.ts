@@ -114,5 +114,6 @@ export interface PocketMovementRow {
   month: string | null;
   note: string | null;
   category_id: string | null; // grupo del que salió el sobrante
+  member_shares: Record<string, number> | null; // cuánto puso cada uno (bolsillos compartidos)
   created_at: string;
 }

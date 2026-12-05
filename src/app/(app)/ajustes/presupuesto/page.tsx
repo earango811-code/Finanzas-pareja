@@ -38,11 +38,11 @@ export default async function PresupuestoGruposPage() {
             <span className="muted">Gastos + ahorro (compartido)</span>
             <span className="tabular font-semibold">{formatCOP(c.assigned)}</span>
           </div>
-          <p className={`mt-1 text-xs ${c.unassigned === 0 ? "text-emerald-700" : c.unassigned > 0 ? "text-amber-700" : "text-red-600"}`}>
+          <p className={`mt-1 text-xs ${c.unassigned >= 0 ? "text-emerald-700" : "text-red-600"}`}>
             {c.unassigned === 0
               ? "✓ Cubre el 100 % del ingreso"
               : c.unassigned > 0
-                ? `Faltan ${formatCOP(c.unassigned)} por asignar (${formatPct(c.ratio, 0)})`
+                ? `Quedan ${formatCOP(c.unassigned)} para el ahorro personal de cada uno (${formatPct(c.ratio, 0)} asignado)`
                 : `Se pasa del ingreso por ${formatCOP(-c.unassigned)}`}
           </p>
         </section>

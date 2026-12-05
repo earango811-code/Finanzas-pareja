@@ -10,6 +10,7 @@ import type { PocketMovementRow, PocketRow, TransactionRow } from "@/lib/db-type
 import type { HouseholdContext } from "@/lib/household";
 import { membersForMonth } from "@/lib/incomes";
 import { loadMonth } from "@/lib/month-data";
+import { sharedPocketBalances } from "@/lib/pocket-balances";
 
 export interface ReconciliationInfo {
   at: string;
@@ -30,7 +31,7 @@ export interface MonthCloseRow {
 export async function loadCloseData(ctx: HouseholdContext, month: string) {
   const { supabase, me, categories, accounts } = ctx;
   const { start, end } = monthRange(month);
-  const [monthData, pocketsRes, movementsRes, closeRes, accountTxRes] = await Promise.all([
+  const [monthData, pocketsRes, movementsRes, closeRes, accountTxRes, allMovementsRes, pocketTxRes] = await Promise.all([
     loadMonth(ctx, month),
     supabase.from("pockets").select("*").eq("household_id", me.household_id).returns<PocketRow[]>(),
     supabase
@@ -51,6 +52,14 @@ export async function loadCloseData(ctx: HouseholdContext, month: string) {
       .gte("occurred_on", start)
       .lt("occurred_on", end)
       .returns<Pick<TransactionRow, "id" | "occurred_on" | "amount" | "kind" | "merchant" | "account_id" | "status">[]>(),
+    // Para saber cuánto tiene cada uno en los bolsillos compartidos
+    supabase.from("pocket_movements").select("*").eq("household_id", me.household_id).returns<PocketMovementRow[]>(),
+    supabase
+      .from("transactions")
+      .select("pocket_id, amount, reimbursed_amount, kind, status, occurred_on")
+      .eq("household_id", me.household_id)
+      .not("pocket_id", "is", null)
+      .returns<Pick<TransactionRow, "pocket_id" | "amount" | "reimbursed_amount" | "kind" | "status" | "occurred_on">[]>(),
   ]);
   const pockets = pocketsRes.data ?? [];
   const movements = movementsRes.data ?? [];
@@ -92,6 +101,12 @@ export async function loadCloseData(ctx: HouseholdContext, month: string) {
     }));
 
   // Bolsillos compartidos (paso 3): lo ya pasado este mes y, si son de un grupo de ahorro, lo que le quedó
+  const byMember = sharedPocketBalances(
+    pockets,
+    ctx.members.map((m) => m.id),
+    allMovementsRes.data ?? [],
+    pocketTxRes.data ?? [],
+  );
   const sharedPockets = pockets
     .filter((p) => p.is_active && p.owner_member_id === null)
     .sort((a, b) => a.sort_order - b.sort_order)
@@ -100,6 +115,7 @@ export async function loadCloseData(ctx: HouseholdContext, month: string) {
       name: p.name,
       moved: movements.filter((m) => m.pocket_id === p.id).reduce((a, m) => a + m.amount, 0),
       suggested: groupCloses.find((g) => g.pocketId === p.id)?.remaining ?? 0,
+      byMember: byMember.get(p.id) ?? {},
     }));
 
   return {

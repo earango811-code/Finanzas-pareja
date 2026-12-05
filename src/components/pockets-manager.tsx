@@ -17,6 +17,7 @@ import type { PocketRow } from "@/lib/db-types";
 
 export interface PocketView extends PocketRow {
   summary: PocketSummary;
+  byMember: Record<string, number> | null; // compartido: cuánto tiene cada uno
   history: { id: string; date: string; label: string; amount: number; movementId: string | null }[];
 }
 
@@ -137,6 +138,11 @@ export function PocketsManager({ pockets, leftovers, groupCloses, leftoverMonth,
               <span className="min-w-0">
                 <span className="block truncate font-semibold">🐷 {p.name}</span>
                 <span className="muted text-xs">{ownerName(p.owner_member_id)}</span>
+                {p.byMember && (
+                  <span className="muted block text-xs">
+                    {members.map((m) => `${m.name} ${formatCOP(p.byMember![m.id] ?? 0)}`).join(" · ")}
+                  </span>
+                )}
               </span>
               <span className={`tabular shrink-0 text-lg font-bold ${p.summary.balance < 0 ? "text-red-600" : ""}`}>
                 {formatCOP(p.summary.balance)}

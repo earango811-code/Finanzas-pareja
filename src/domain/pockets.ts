@@ -1,4 +1,5 @@
 // Bolsillos: plata apartada para un fin (viaje, imprevistos…).
+import { allocate } from "./money";
 import type { BudgetRow } from "./budget";
 import type { TxKind, TxScope, TxStatus } from "./types";
 
@@ -87,4 +88,38 @@ export function pocketFitsTx(
   if (tx.scope === "compartido") return pocketOwner === null;
   if (tx.scope === "personal") return pocketOwner === tx.paid_by_member_id;
   return false;
+}
+
+/** Plata de cada uno en un movimiento de un bolsillo compartido: { memberId: pesos }. */
+export type MemberShares = Record<string, number>;
+
+export interface PocketEvent {
+  date: string; // YYYY-MM-DD, para el orden
+  dir: "in" | "out"; // entra o sale plata del bolsillo
+  amount: number;
+  shares?: MemberShares | null; // quién puso cuánto (solo en lo que entra)
+}
+
+/**
+ * Cuánto tiene cada uno en un bolsillo compartido. Lo que cada uno aporta es suyo; lo que
+ * sale (retiros, gastos pagados desde el bolsillo) se descuenta en proporción a lo que cada
+ * uno tiene en ese momento. Lo que entra sin saber de quién (saldo inicial, aportes viejos,
+ * devoluciones) se reparte igual: en proporción a lo que tiene cada uno, o por partes iguales.
+ */
+export function pocketMemberBalances(memberIds: string[], opening: number, events: PocketEvent[]): MemberShares {
+  const bal = new Map(memberIds.map((id) => [id, 0]));
+  const spread = (amount: number, sign: 1 | -1) => {
+    const ids = [...bal.keys()];
+    const held = ids.map((id) => Math.max(0, bal.get(id)!));
+    const weights = held.some((h) => h > 0) ? held : ids.map(() => 1);
+    allocate(amount, weights).forEach((v, i) => bal.set(ids[i], bal.get(ids[i])! + sign * v));
+  };
+  if (opening) spread(Math.abs(opening), opening > 0 ? 1 : -1);
+  for (const e of [...events].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (e.dir === "out") spread(e.amount, -1);
+    else if (e.shares && Object.keys(e.shares).some((id) => bal.has(id))) {
+      for (const [id, v] of Object.entries(e.shares)) if (bal.has(id)) bal.set(id, bal.get(id)! + v);
+    } else spread(e.amount, 1);
+  }
+  return Object.fromEntries(bal);
 }

@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionResult } from "@/app/(app)/actions";
 import { monthLabel, monthRange, todayBogota } from "@/domain/dates";
-import { formatCOP } from "@/domain/money";
+import { allocate, formatCOP } from "@/domain/money";
+import { splitShares } from "@/domain/split";
 import { BANK_TAX_GROUP, BANK_TAX_MERCHANT } from "@/domain/statement";
 import { getHousehold } from "@/lib/household";
+import { membersForMonth } from "@/lib/incomes";
 import { loadCloseData, type ReconciliationInfo } from "@/lib/month-close-data";
 
 const uuid = z.string().uuid();
@@ -212,8 +214,11 @@ const toPocketsSchema = z.object({
 export async function transferToPockets(input: z.input<typeof toPocketsSchema>): Promise<ActionResult> {
   try {
     const p = toPocketsSchema.parse(input);
-    const { supabase, me, categories } = await getHousehold();
+    const ctx = await getHousehold();
+    const { supabase, me, categories } = ctx;
     await assertOpen(supabase, me.household_id, p.month);
+    // Cada uno aporta con el % del reparto de ese mes (según sus ingresos del mes)
+    const shares = splitShares(await membersForMonth(ctx, p.month));
     const { data: pockets } = await supabase
       .from("pockets")
       .select("id, name, owner_member_id")
@@ -238,6 +243,9 @@ export async function transferToPockets(input: z.input<typeof toPocketsSchema>):
         // Si el bolsillo es el de un grupo de ahorro (Ahorro, Viaje…), queda ligado a ese grupo
         category_id: categories.find((c) => !c.parent_id && c.pocket_id === it.pocketId)?.id ?? null,
         note: `Cierre de ${monthLabel(p.month)}`,
+        member_shares: Object.fromEntries(
+          allocate(it.amount, shares.map((x) => x.ratio)).map((v, i) => [shares[i].memberId, v]),
+        ),
       })),
     );
     if (error) throw new Error(error.message);

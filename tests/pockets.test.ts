@@ -71,3 +71,22 @@ describe("gasto pagado desde bolsillo", () => {
     expect(pocketFitsTx(null, { scope: null, paid_by_member_id: "yo" })).toBe(false);
   });
 });
+
+describe("bolsillo compartido: cuánto tiene cada uno", () => {
+  it("lo que cada uno aporta es suyo y lo que sale se descuenta en proporción", async () => {
+    const { pocketMemberBalances } = await import("@/domain/pockets");
+    const b = pocketMemberBalances(["esteban", "mariana"], 0, [
+      { date: "2026-11-30", dir: "in", amount: 1_000_000, shares: { esteban: 677_514, mariana: 322_486 } },
+      { date: "2026-12-30", dir: "in", amount: 1_000_000, shares: { esteban: 600_000, mariana: 400_000 } },
+      // Gasto pagado desde el bolsillo: sale en proporción a lo que tiene cada uno (1.277.514 / 722.486)
+      { date: "2027-01-10", dir: "out", amount: 500_000 },
+    ]);
+    expect(b.esteban + b.mariana).toBe(1_500_000);
+    expect(b.esteban).toBe(1_277_514 - Math.round((500_000 * 1_277_514) / 2_000_000));
+  });
+
+  it("el saldo inicial y lo que no se sabe de quién se reparte por partes iguales", async () => {
+    const { pocketMemberBalances } = await import("@/domain/pockets");
+    expect(pocketMemberBalances(["a", "b"], 100_000, [{ date: "2026-11-01", dir: "in", amount: 50_000 }])).toEqual({ a: 75_000, b: 75_000 });
+  });
+});

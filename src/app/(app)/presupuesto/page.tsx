@@ -355,13 +355,13 @@ export default async function PresupuestoPage({
               </div>
               <p
                 className={`rounded-lg px-3 py-2 text-sm ${
-                  coverage.unassigned === 0 ? "bg-emerald-50 text-emerald-800" : coverage.unassigned > 0 ? "bg-amber-50 text-amber-900" : "bg-red-50 text-red-800"
+                  coverage.unassigned >= 0 ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"
                 }`}
               >
                 {coverage.unassigned === 0
                   ? "✓ El presupuesto cubre el 100 % del ingreso."
                   : coverage.unassigned > 0
-                    ? `Faltan ${formatCOP(coverage.unassigned)} por asignar (${formatPct(coverage.ratio, 0)} asignado).`
+                    ? `Quedan ${formatCOP(coverage.unassigned)} para el ahorro personal de cada uno (${formatPct(coverage.ratio, 0)} del ingreso va a gastos y bolsillos).`
                     : `El presupuesto se pasa del ingreso por ${formatCOP(-coverage.unassigned)}.`}
               </p>
             </section>

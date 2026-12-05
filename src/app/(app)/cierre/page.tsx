@@ -148,7 +148,13 @@ export default async function CierrePage({ searchParams }: { searchParams: Promi
               ))}
             </ul>
           ) : (
-            <PocketTransferForm key={s.savedTotal} month={month} pockets={data.sharedPockets} available={s.savedTotal} />
+            <PocketTransferForm
+              key={s.savedTotal}
+              month={month}
+              pockets={data.sharedPockets}
+              available={s.savedTotal}
+              members={s.members.map((m) => ({ id: m.memberId, name: name(m.memberId), ratio: m.ratio, personalSpent: m.personalSpent }))}
+            />
           )}
         </Step>
 
