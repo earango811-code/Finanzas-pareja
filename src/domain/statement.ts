@@ -181,3 +181,12 @@ export function isCardPayment(description: string): boolean {
     description,
   );
 }
+
+/** Impuesto 4x1000 (GMF) que cobra el banco: se registra como gasto compartido en "Cosas varias". */
+export function isBankTax(description: string): boolean {
+  return /4\s*x\s*1000|\bGMF\b/i.test(description);
+}
+
+/** Grupo y nombre del gasto mensual del 4x1000. */
+export const BANK_TAX_GROUP = "Cosas varias";
+export const BANK_TAX_MERCHANT = "Impuesto 4x1000";

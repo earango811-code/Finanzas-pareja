@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { ignoreTransactions } from "@/app/(app)/actions";
-import { addStatementTransactions, saveReconciliation } from "@/app/(app)/cierre/actions";
+import { addStatementTransactions, recordBankTax, saveReconciliation } from "@/app/(app)/cierre/actions";
 import { monthRange, shortDate } from "@/domain/dates";
 import { formatCOP } from "@/domain/money";
 import { reconcile, type AppTx } from "@/domain/reconcile";
-import { isCardPayment, parseStatement, type StatementLine } from "@/domain/statement";
+import { BANK_TAX_GROUP, isBankTax, isCardPayment, parseStatement, type StatementLine } from "@/domain/statement";
 import type { ReconciliationInfo } from "@/lib/month-close-data";
 import { xlsxToText } from "@/lib/xlsx";
 
@@ -34,17 +34,27 @@ export function ReconcileAccount({ month, account, info, closed }: Props) {
   const monthLines = parsed.lines.filter((l) => l.date >= from && l.date < to);
   // Los pagos a tarjetas de crédito no se tienen en cuenta: van aparte y no se cruzan
   const cardPayments = monthLines.filter((l) => l.direction === "debito" && isCardPayment(l.description));
-  const inMonth = monthLines.filter((l) => !(l.direction === "debito" && isCardPayment(l.description)));
+  // El 4x1000 no se cruza línea por línea: se suma y se registra solo como un gasto del mes
+  const taxLines = monthLines.filter((l) => isBankTax(l.description));
+  const taxTotal = taxLines.reduce((a, l) => a + (l.direction === "debito" ? l.amount : -l.amount), 0);
+  const inMonth = monthLines.filter((l) => !(l.direction === "debito" && isCardPayment(l.description)) && !isBankTax(l.description));
   const outside = parsed.lines.length - monthLines.length;
   const result = useMemo(() => reconcile(inMonth, account.txs.filter((t) => !removed.has(t.id))), [inMonth, account.txs, removed]);
   // Solo las salidas de plata se agregan. Las entradas (lo que te devuelven, ingresos,
   // traslados) se muestran aparte: los ingresos no se registran en la app.
   const missing = result.onlyInBank.map((l, i) => ({ l, key: lineKey(l, i) })).filter((m) => m.l.direction === "debito");
   const incoming = result.onlyInBank.filter((l) => l.direction === "credito");
-  // El impuesto 4x1000 (GMF) viene en muchas líneas pequeñas: no se marca por defecto
-  const isTax = (d: string) => /4\s*x\s*1000|\bGMF\b/i.test(d);
-  const taxTotal = missing.filter((m) => isTax(m.l.description)).reduce((a, m) => a + m.l.amount, 0);
-  const selected = picked ?? new Set(missing.filter((m) => !isTax(m.l.description)).map((m) => m.key));
+  const selected = picked ?? new Set(missing.map((m) => m.key));
+
+  // Registro automático del 4x1000 (una vez por valor; si cambia el extracto, se actualiza)
+  const [taxSaved, setTaxSaved] = useState<number | null>(null);
+  useEffect(() => {
+    if (closed || !text || taxLines.length === 0 || taxSaved === taxTotal) return;
+    setTaxSaved(taxTotal);
+    recordBankTax({ accountId: account.id, month, amount: Math.max(0, taxTotal) }).then((r) => {
+      if (!r.ok) setMsg({ text: r.error, error: true });
+    });
+  }, [closed, text, taxLines.length, taxTotal, taxSaved, account.id, month]);
 
   const run = (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>, after?: () => void) =>
     start(async () => {
@@ -142,12 +152,7 @@ export function ReconcileAccount({ month, account, info, closed }: Props) {
 
               <section className="flex flex-col gap-2">
                 <h3 className="text-xs font-semibold">Gastos en el banco que no están en la app ({missing.length})</h3>
-                {taxTotal > 0 && (
-                  <p className="muted text-xs">
-                    Las líneas del impuesto 4x1000 ({formatCOP(taxTotal)} en total) quedan sin marcar; márcalas si las quieren
-                    registrar como gasto.
-                  </p>
-                )}
+
                 {missing.length === 0 ? (
                   <p className="muted text-xs">Nada que agregar.</p>
                 ) : (
@@ -188,6 +193,13 @@ export function ReconcileAccount({ month, account, info, closed }: Props) {
                   </>
                 )}
               </section>
+
+              {taxLines.length > 0 && (
+                <p className="text-xs text-emerald-700">
+                  ✓ 4x1000 del mes: {formatCOP(Math.max(0, taxTotal))} ({taxLines.length} cobros) registrado como gasto compartido en{" "}
+                  {BANK_TAX_GROUP}.
+                </p>
+              )}
 
               {cardPayments.length > 0 && (
                 <details className="text-xs">

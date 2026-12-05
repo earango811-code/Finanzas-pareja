@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { ActionResult } from "@/app/(app)/actions";
 import { monthLabel, monthRange, todayBogota } from "@/domain/dates";
 import { formatCOP } from "@/domain/money";
+import { BANK_TAX_GROUP, BANK_TAX_MERCHANT } from "@/domain/statement";
 import { getHousehold } from "@/lib/household";
 import { loadCloseData, type ReconciliationInfo } from "@/lib/month-close-data";
 
@@ -96,6 +97,68 @@ export async function addStatementTransactions(input: z.input<typeof addLinesSch
   } catch (e) {
     return fail(e);
   }
+}
+
+const bankTaxSchema = z.object({ accountId: uuid, month: monthSchema, amount: z.number().int().min(0).max(100_000_000) });
+
+/**
+ * El 4x1000 del mes de una cuenta, automático: un solo gasto compartido en "Cosas varias" con
+ * fecha del último día del mes. Si se vuelve a cargar el extracto, se actualiza el valor.
+ */
+export async function recordBankTax(input: z.input<typeof bankTaxSchema>): Promise<ActionResult> {
+  try {
+    const p = bankTaxSchema.parse(input);
+    const { supabase, me, accounts, categories, user } = await getHousehold();
+    await assertOpen(supabase, me.household_id, p.month);
+    const account = accounts.find((a) => a.id === p.accountId);
+    if (!account) throw new Error("Cuenta no encontrada");
+    const group = categories.find((c) => !c.parent_id && !c.is_income && c.name === BANK_TAX_GROUP);
+    if (!group) throw new Error(`No existe el grupo "${BANK_TAX_GROUP}"`);
+    const hash = `4x1000:${account.id}:${p.month}`;
+    const { data: prev } = await supabase
+      .from("transactions")
+      .select("id, amount")
+      .eq("household_id", me.household_id)
+      .eq("dedupe_hash", hash)
+      .maybeSingle<{ id: string; amount: number }>();
+    if (prev) {
+      if (prev.amount === p.amount) return { ok: true, message: "El 4x1000 ya estaba registrado" };
+      const { error } = p.amount > 0
+        ? await supabase.from("transactions").update({ amount: p.amount }).eq("id", prev.id)
+        : await supabase.from("transactions").delete().eq("id", prev.id);
+      if (error) throw new Error(error.message);
+    } else if (p.amount > 0) {
+      const { error } = await supabase.from("transactions").insert({
+        household_id: me.household_id,
+        occurred_on: lastDayOf(p.month),
+        amount: p.amount,
+        merchant: BANK_TAX_MERCHANT,
+        notes: `4x1000 de ${monthLabel(p.month)} (${account.name})`,
+        account_id: account.id,
+        account_last4: account.last4,
+        paid_by_member_id: account.owner_member_id,
+        source: "csv",
+        status: "identificado",
+        kind: "gasto",
+        scope: "compartido",
+        category_id: group.id,
+        identified_by: user.id,
+        identified_at: new Date().toISOString(),
+        dedupe_hash: hash,
+      });
+      if (error) throw new Error(error.message);
+    }
+    refresh();
+    return { ok: true, message: `4x1000 de ${formatCOP(p.amount)} registrado en ${BANK_TAX_GROUP}` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** "2026-11" → "2026-11-30". */
+function lastDayOf(month: string): string {
+  const { end } = monthRange(month);
+  return new Date(Date.parse(`${end}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
 }
 
 const reconciledSchema = z.object({

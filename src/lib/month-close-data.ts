@@ -2,6 +2,7 @@
 import { buildBudgetRows } from "@/domain/budget";
 import { monthRange } from "@/domain/dates";
 import { computeMonthClose } from "@/domain/month-close";
+import { BANK_TAX_MERCHANT } from "@/domain/statement";
 import { groupLeftovers } from "@/domain/pockets";
 import { computeSettlement } from "@/domain/split";
 import { netIncome } from "@/domain/types";
@@ -86,7 +87,7 @@ export async function loadCloseData(ctx: HouseholdContext, month: string) {
       ...a,
       txs: accountTxs
         // Los pagos de tarjeta no se concilian: los gastos ya están en las compras de la tarjeta
-        .filter((t) => t.account_id === a.id && t.kind !== "pago_tarjeta")
+        .filter((t) => t.account_id === a.id && t.kind !== "pago_tarjeta" && t.merchant !== BANK_TAX_MERCHANT)
         .map((t) => ({ id: t.id, date: t.occurred_on, amount: t.amount, kind: t.kind, description: t.merchant ?? "Movimiento" })),
     }));
 

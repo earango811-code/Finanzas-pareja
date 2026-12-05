@@ -180,3 +180,13 @@ describe("pagos a tarjeta en la conciliación", () => {
       expect(isCardPayment(d)).toBe(d === "DEVOLUCION ABONO TC");
   });
 });
+
+describe("4x1000 en la conciliación", () => {
+  it("se reconoce el impuesto del banco", async () => {
+    const { isBankTax } = await import("@/domain/statement");
+    expect(isBankTax("IMPTO GOBIERNO 4X1000")).toBe(true);
+    expect(isBankTax("GMF 4 X 1000")).toBe(true);
+    expect(isBankTax("REV IMPTO GOBIERNO 4X1000")).toBe(true); // reverso: es una entrada, va aparte
+    expect(isBankTax("COMPRA EN TIENDA D1")).toBe(false);
+  });
+});
