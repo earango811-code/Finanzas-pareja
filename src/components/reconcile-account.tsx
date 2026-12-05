@@ -39,7 +39,7 @@ export function ReconcileAccount({ month, account, info, closed }: Props) {
   const missing = result.onlyInBank.map((l, i) => ({ l, key: lineKey(l, i) })).filter((m) => m.l.direction === "debito");
   const incoming = result.onlyInBank.filter((l) => l.direction === "credito");
   // El impuesto 4x1000 (GMF) viene en muchas líneas pequeñas: no se marca por defecto
-  const isTax = (d: string) => /4\s*x\s*1000|GMF/i.test(d);
+  const isTax = (d: string) => /4\s*x\s*1000|\bGMF\b/i.test(d);
   const taxTotal = missing.filter((m) => isTax(m.l.description)).reduce((a, m) => a + m.l.amount, 0);
   const selected = picked ?? new Set(missing.filter((m) => !isTax(m.l.description)).map((m) => m.key));
 
