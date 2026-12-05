@@ -38,7 +38,10 @@ export function ReconcileAccount({ month, account, info, closed }: Props) {
   // traslados) se muestran aparte: los ingresos no se registran en la app.
   const missing = result.onlyInBank.map((l, i) => ({ l, key: lineKey(l, i) })).filter((m) => m.l.direction === "debito");
   const incoming = result.onlyInBank.filter((l) => l.direction === "credito");
-  const selected = picked ?? new Set(missing.map((m) => m.key));
+  // El impuesto 4x1000 (GMF) viene en muchas líneas pequeñas: no se marca por defecto
+  const isTax = (d: string) => /4\s*x\s*1000|GMF/i.test(d);
+  const taxTotal = missing.filter((m) => isTax(m.l.description)).reduce((a, m) => a + m.l.amount, 0);
+  const selected = picked ?? new Set(missing.filter((m) => !isTax(m.l.description)).map((m) => m.key));
 
   const run = (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>, after?: () => void) =>
     start(async () => {
@@ -136,6 +139,12 @@ export function ReconcileAccount({ month, account, info, closed }: Props) {
 
               <section className="flex flex-col gap-2">
                 <h3 className="text-xs font-semibold">Gastos en el banco que no están en la app ({missing.length})</h3>
+                {taxTotal > 0 && (
+                  <p className="muted text-xs">
+                    Las líneas del impuesto 4x1000 ({formatCOP(taxTotal)} en total) quedan sin marcar; márcalas si las quieren
+                    registrar como gasto.
+                  </p>
+                )}
                 {missing.length === 0 ? (
                   <p className="muted text-xs">Nada que agregar.</p>
                 ) : (
