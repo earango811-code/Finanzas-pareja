@@ -8,6 +8,7 @@ import { formatCOP } from "@/domain/money";
 import { reconcile, type AppTx } from "@/domain/reconcile";
 import { parseStatement, type StatementLine } from "@/domain/statement";
 import type { ReconciliationInfo } from "@/lib/month-close-data";
+import { xlsxToText } from "@/lib/xlsx";
 
 interface Props {
   month: string;
@@ -47,11 +48,25 @@ export function ReconcileAccount({ month, account, info, closed }: Props) {
     });
 
   async function readFile(f: File) {
+    setMsg(null);
     const buf = await f.arrayBuffer();
-    // Los CSV del banco a veces vienen en Latin-1: si UTF-8 trae caracteres inválidos, se reintenta
-    let t = new TextDecoder("utf-8").decode(buf);
-    if (t.includes("�")) t = new TextDecoder("windows-1252").decode(buf);
-    setText(t);
+    const head = new Uint8Array(buf.slice(0, 2));
+    try {
+      if (head[0] === 0x50 && head[1] === 0x4b) {
+        // Excel (.xlsx): los movimientos de la cuenta, o el extracto de la tarjeta (hoja PESOS)
+        const t = await xlsxToText(buf);
+        setText(t);
+        // En el extracto de la tarjeta las compras vienen en positivo
+        if (/n[uú]mero de autorizaci[oó]n|valor movimiento/i.test(t)) setInvert(true);
+      } else {
+        // Los CSV del banco a veces vienen en Latin-1: si UTF-8 trae caracteres inválidos, se reintenta
+        let t = new TextDecoder("utf-8").decode(buf);
+        if (t.includes("�")) t = new TextDecoder("windows-1252").decode(buf);
+        setText(t);
+      }
+    } catch (e) {
+      setMsg({ text: e instanceof Error ? e.message : "No se pudo leer el archivo", error: true });
+    }
     setPicked(null);
   }
 
@@ -83,12 +98,13 @@ export function ReconcileAccount({ month, account, info, closed }: Props) {
           ) : (
             <>
               <p className="muted text-xs">
-                Descarga los movimientos de esta cuenta en la Sucursal Virtual de Bancolombia (CSV) y súbelos aquí, o copia y pega
-                las filas del extracto (fecha, descripción y valor). Del Excel de la tarjeta: selecciona en la hoja PESOS desde el encabezado “Número de autorización” hasta la última fila, copia y pega aquí. Los pagos en efectivo no van aquí: no pasan por el banco.
+                Sube el Excel que descargas de Bancolombia: “Movimientos” de la cuenta de ahorros, o el extracto detallado de la
+                tarjeta (se usa la hoja PESOS). También sirve un CSV o pegar las filas (fecha, descripción y valor). Los pagos en
+                efectivo no van aquí: no pasan por el banco.
               </p>
               <input
                 type="file"
-                accept=".csv,.txt,text/csv,text/plain"
+                accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 className="text-xs"
                 onChange={(e) => e.target.files?.[0] && readFile(e.target.files[0])}
               />
